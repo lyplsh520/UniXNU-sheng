@@ -24,13 +24,19 @@ workflows:
       - name: install tools
         script: |
           set -e
-          export PATH="/opt/homebrew/bin:$PATH"
+          export PATH="/opt/homebrew/bin:/opt/homebrew/opt/rustup/bin:$PATH"
           brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+          export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
+          rustup toolchain install stable --profile minimal --component rust-src
+          rustup default stable
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cargo --version
+          rustc --version
       - name: package
         script: |
           set -e
           cd "$CM_BUILD_DIR"
-          export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$(brew --prefix bison)/bin:$PATH"
+          export PATH="$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:/opt/homebrew/bin:$(brew --prefix bison)/bin:$PATH"
           TOOLCHAIN_DIR="$CM_BUILD_DIR/uefi-toolchain"
           LLVM_PREFIX=$(brew --prefix llvm); LLD_PREFIX=$(brew --prefix lld)
           mkdir -p "$TOOLCHAIN_DIR"
