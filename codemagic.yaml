@@ -31,8 +31,14 @@ workflows:
       - name: install tools
         script: |
           set -e
-          export PATH="/opt/homebrew/bin:/opt/homebrew/opt/rustup/bin:$PATH"
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+          export PATH="/opt/homebrew/bin:/opt/homebrew/opt/rustup/bin:/usr/local/bin:$PATH"
+          brew update || true
+          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup unifdef zstd openssl@3 glslang
+          if ! command -v ipsw >/dev/null 2>&1; then
+            curl -fsSL "https://github.com/blacktop/ipsw/releases/download/v3.1.763/ipsw_3.1.763_macOS_arm64.tar.gz" -o /tmp/ipsw.tar.gz
+            sudo tar -xzf /tmp/ipsw.tar.gz -C /usr/local/bin
+          fi
+          ipsw version
           export PATH="/opt/homebrew/opt/rustup/bin:$PATH"
           rustup toolchain install stable --profile minimal --component rust-src
           rustup default stable
