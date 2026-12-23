@@ -4,7 +4,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 120
     environment:
-      xcode: latest
+      xcode: 26.6
       vars:
         HOMEBREW_NO_AUTO_UPDATE: "1"
         UNIXNU_LAB_PASSWORD: "password"
@@ -21,6 +21,13 @@ workflows:
           git clone --depth 1 https://github.com/UniXNU/NativeMetal.git NativeMetal
           git clone https://github.com/UniXNU/uefi-sheng.git uefi-sheng
           git -C uefi-sheng checkout f8cd5789f33614fabee0901fbb512b050efbaa58
+      - name: env probe
+        script: |
+          sw_vers
+          ls /Applications | grep -i xcode || true
+          xcodebuild -version || true
+          /usr/bin/flex --version || true
+          brew --prefix flex 2>/dev/null || true
       - name: install tools
         script: |
           set -e
