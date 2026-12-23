@@ -1,0 +1,53 @@
+workflows:
+  package-macos:
+    name: package-macos-16k
+    instance_type: mac_mini_m2
+    max_build_duration: 240
+    environment:
+      xcode: latest
+      vars:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        UNIXNU_LAB_PASSWORD: "password"
+        UNIXNU_UNIQUE_CHIP_ID: "00000001"
+        OS_PROFILE: "macos"
+        PAGE_SIZE: "16k"
+        RAM_TARGET: "all"
+    scripts:
+      - name: clone sources
+        script: |
+          set -e
+          cd "$CM_BUILD_DIR"
+          git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/UniXNU/UniXNU.git UniXNU
+          git clone --depth 1 https://github.com/UniXNU/NativeMetal.git NativeMetal
+          git clone https://github.com/UniXNU/uefi-sheng.git uefi-sheng
+          git -C uefi-sheng checkout f8cd5789f33614fabee0901fbb512b050efbaa58
+      - name: install tools
+        script: |
+          set -e
+          export PATH="/opt/homebrew/bin:$PATH"
+          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+      - name: package
+        script: |
+          set -e
+          cd "$CM_BUILD_DIR"
+          export PATH="/opt/homebrew/bin:$HOME/.cargo/bin:$(brew --prefix bison)/bin:$PATH"
+          TOOLCHAIN_DIR="$CM_BUILD_DIR/uefi-toolchain"
+          LLVM_PREFIX=$(brew --prefix llvm); LLD_PREFIX=$(brew --prefix lld)
+          mkdir -p "$TOOLCHAIN_DIR"
+          for n in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do ln -sf "$LLVM_PREFIX/bin/$n" "$TOOLCHAIN_DIR/$n"; done
+          ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
+          export CLANG_BIN="$TOOLCHAIN_DIR/"
+          export NATIVE_METAL_DIR="$CM_BUILD_DIR/NativeMetal"
+          export UNIXNU_NATIVEMETAL_DIR="$CM_BUILD_DIR/NativeMetal"
+          rustup toolchain install stable --profile minimal --component rust-src || true
+          rustup default stable
+          xcodebuild -version
+          scripts/package.sh --os "$OS_PROFILE" --page-size "$PAGE_SIZE" --ram "$RAM_TARGET" --gpu-backend native --unixnu "$CM_BUILD_DIR/UniXNU" --uefi "$CM_BUILD_DIR/uefi-sheng" --init-data
+    artifacts:
+      - UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/boot/boot*.img
+      - UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/payload/payload.img
+      - UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/kernel/kernel.macho
+      - UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/package.manifest.json
+      - UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/runtime/data.dbr
+      - UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/runtime/inputs.json
+      - /tmp/xcodebuild_logs/*.log
