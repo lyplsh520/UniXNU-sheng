@@ -1,0 +1,61 @@
+task:
+  name: package-macos-16k
+  timeout_in: 350m
+  macos_instance:
+    image: ghcr.io/cirruslabs/macos-runner:tahoe
+  env:
+    HOMEBREW_NO_AUTO_UPDATE: "1"
+    UNIXNU_LAB_PASSWORD: "password"
+    UNIXNU_UNIQUE_CHIP_ID: "00000001"
+    OS_PROFILE: "macos"
+    PAGE_SIZE: "16k"
+    RAM_TARGET: "all"
+    USES_SEED: "true"
+    INIT_DATA: "true"
+    OS_DIR: "macos-27.3-26C5035r"
+    CFG_DIR: "sheng_macos"
+  clone_script: |
+    set -eux
+    cd "$CIRRUS_WORKING_DIR"
+    git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/lyplsh520/UniXNU-sheng.git device
+    git clone --depth 1 --recurse-submodules --shallow-submodules https://github.com/UniXNU/UniXNU.git UniXNU
+    git clone --depth 1 https://github.com/UniXNU/NativeMetal.git NativeMetal
+    git clone https://github.com/UniXNU/uefi-sheng.git uefi-sheng
+    git -C uefi-sheng checkout f8cd5789f33614fabee0901fbb512b050efbaa58
+    lsof -ti:22 >/dev/null 2>&1 && sudo launchctl unload -w /System/Library/LaunchDaemons/ssh.plist || true
+  install_script: |
+    set -eux
+    export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    DEV=$(ls -d /Applications/Xcode_26*.app/Contents/Developer 2>/dev/null | sort -V | tail -n 1 || true)
+    [ -n "$DEV" ] || DEV=/Applications/Xcode.app/Contents/Developer
+    [ -d "$DEV" ] || { echo "no Xcode found"; ls /Applications; exit 1; }
+    echo "$DEV" > "$CIRRUS_WORKING_DIR/xcode_dev.txt"
+    DEVELOPER_DIR="$DEV" xcodebuild -version
+    brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup blacktop/tap/ipsw unifdef zstd openssl@3 glslang
+    echo done
+  package_script: |
+    set -eux
+    cd "$CIRRUS_WORKING_DIR"
+    export PATH="/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin:$(brew --prefix bison)/bin:$PATH"
+    export DEVELOPER_DIR="$(cat xcode_dev.txt)"
+    TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
+    LLVM_PREFIX=$(brew --prefix llvm); LLD_PREFIX=$(brew --prefix lld)
+    mkdir -p "$TOOLCHAIN_DIR"
+    for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"; done
+    ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
+    export CLANG_BIN="$TOOLCHAIN_DIR/"
+    export NATIVE_METAL_DIR="$(pwd)/NativeMetal"
+    export UNIXNU_NATIVEMETAL_DIR="$(pwd)/NativeMetal"
+    rustup toolchain install stable --profile minimal --component rust-src || true
+    rustup default stable
+    export GITHUB_TOKEN=""
+    cd device
+    scripts/package.sh --os "$OS_PROFILE" --page-size "$PAGE_SIZE" --ram "$RAM_TARGET" --gpu-backend native --unixnu ../UniXNU --uefi ../uefi-sheng --init-data
+  always:
+    artifacts:
+      path: "UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/boot/boot*.img"
+      path: "UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/payload/payload.img"
+      path: "UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/kernel/kernel.macho"
+      path: "UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/package.manifest.json"
+      path: "UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/runtime/data.dbr"
+      path: "UniXNU/out/sheng/macos-27.3-26C5035r/sheng_macos/runtime/inputs.json"
